@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBER STRIKE 3D - เกมยิง 3D FPS แนวผ่านด่าน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Kanit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            user-select: none;
+            box-sizing: border-box;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #05080f;
+            font-family: 'Kanit', sans-serif;
+            color: #ffffff;
+        }
+        .font-cyber {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Crosshair */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            transition: transform 0.08s ease-out;
+        }
+        .crosshair-line {
+            position: absolute;
+            background-color: #00ffcc;
+            box-shadow: 0 0 6px #00ffcc;
+        }
+        /* Hitmarker */
+        #hitmarker {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 28px;
+            height: 28px;
+            transform: translate(-50%, -50%) rotate(45deg);
+            pointer-events: none;
+            z-index: 11;
+            opacity: 0;
+            transition: opacity 0.1s ease-out;
+        }
+        #hitmarker::before, #hitmarker::after {
+            content: '';
+            position: absolute;
+            background-color: #ff2a5f;
+            box-shadow: 0 0 8px #ff2a5f;
+        }
+        #hitmarker::before {
+            top: 12px; left: 0; width: 28px; height: 4px;
+        }
+        #hitmarker::after {
+            top: 0; left: 12px; width: 4px; height: 28px;
+        }
+        /* Damage Vignette */
+        #damage-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle, transparent 55%, rgba(255, 20, 60, 0.65) 100%);
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+        }
+        /* Heal / Pickup Vignette */
+        #pickup-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle, transparent 60%, rgba(0, 255, 170, 0.35) 100%);
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+        }
+        /* Glassmorphism panels */
+        .cyber-panel {
+            background: rgba(10, 16, 29, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 255, 204, 0.3);
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.15), inset 0 0 20px rgba(0, 255, 204, 0.05);
+        }
+        .cyber-btn {
+            background: linear-gradient(135deg, #00ffcc 0%, #0099ff 100%);
+            color: #05080f;
+            font-weight: 700;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 15px rgba(0, 255, 204, 0.4);
+        }
+        .cyber-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 25px rgba(0, 255, 204, 0.7);
+        }
+        .cyber-btn:active {
+            transform: translateY(1px);
+        }
+        /* Reload bar */
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .animate-pulse-fast {
+            animation: pulseGlow 0.6s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Screen Overlays -->
+    <div id="damage-overlay"></div>
+    <div id="pickup-overlay"></div>
+
+    <!-- HUD (แสดงขณะเล่นเกม) -->
+    <div id="hud" class="fixed inset-0 pointer-events-none z-10 hidden flex flex-col justify-between p-4 sm:p-6">
+        
+        <!-- Top HUD: ข้อมูลด่าน ศัตรู และคะแนน -->
+        <div class="flex justify-between items-start w-full">
+            <!-- Level & Enemies Left -->
+            <div class="cyber-panel rounded-xl px-4 py-3 flex items-center gap-4">
+                <div>
+                    <div class="text-xs text-cyan-400 font-cyber tracking-wider uppercase">ด่านปัจจุบัน (STAGE)</div>
+                    <div id="hud-level" class="text-2xl font-bold font-cyber text-white">ด่าน 1 / 3</div>
+                </div>
+                <div class="h-8 w-px bg-cyan-500/30"></div>
+                <div>
+                    <div class="text-xs text-rose-400 font-cyber tracking-wider uppercase">ศัตรูที่เหลือ</div>
+                    <div id="hud-enemies" class="text-2xl font-bold font-cyber text-rose-400">0</div>
+                </div>
+            </div>
+
+            <!-- Score & Level Title -->
+            <div class="hidden md:block text-center">
+                <div id="hud-level-name" class="text-lg font-bold text-cyan-300 tracking-wide bg-slate-900/70 px-4 py-1 rounded-full border border-cyan-500/30">
+                    ศูนย์วิจัยไซเบอร์
+                </div>
+            </div>
+
+            <!-- Score -->
+            <div class="cyber-panel rounded-xl px-4 py-3 text-right">
+                <div class="text-xs text-amber-400 font-cyber tracking-wider uppercase">คะแนน (SCORE)</div>
+                <div id="hud-score" class="text-2xl font-bold font-cyber text-amber-300">0000</div>
+            </div>
+        </div>
+
+        <!-- Center Crosshair & Notifications -->
+        <div id="crosshair">
+            <div class="crosshair-line" style="width: 2px; height: 10px; top: -14px; left: -1px;"></div>
+            <div class="crosshair-line" style="width: 2px; height: 10px; top: 4px; left: -1px;"></div>
+            <div class="crosshair-line" style="width: 10px; height: 2px; top: -1px; left: -14px;"></div>
+            <div class="crosshair-line" style="width: 10px; height: 2px; top: -1px; left: 4px;"></div>
+            <div class="w-1 h-1 bg-white rounded-full absolute -top-0.5 -left-0.5"></div>
+        </div>
+        <div id="hitmarker"></div>
+
+        <!-- Center Status Message (เช่น รีโหลด, เก็บไอเทม) -->
+        <div class="fixed top-1/2 left-1/2 transform -translate-x-1/2 translate-y-8 text-center pointer-events-none">
+            <div id="reload-indicator" class="hidden text-amber-400 font-bold text-lg tracking-wider bg-slate-950/80 px-4 py-1 rounded-full border border-amber-400/50 animate-pulse-fast">
+                กำลังรีโหลดกระสุน...
+            </div>
+            <div id="pickup-toast" class="opacity-0 transition-opacity duration-300 text-emerald-300 font-semibold text-base bg-slate-950/80 px-4 py-1 rounded-full border border-emerald-400/40 mt-2">
+                +25 HP
+            </div>
+        </div>
+
+        <!-- Bottom HUD: HP & Weapon / Ammo -->
+        <div class="flex justify-between items-end w-full gap-4">
+            <!-- Health Bar -->
+            <div class="cyber-panel rounded-xl p-4 w-64 sm:w-80">
+                <div class="flex justify-between items-baseline mb-1.5">
+                    <span class="text-xs font-cyber text-emerald-400 tracking-wider">พลังชีวิต (HP)</span>
+                    <span id="hud-hp-text" class="text-2xl font-bold font-cyber text-white">100</span>
+                </div>
+                <div class="w-full h-3.5 bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-700">
+                    <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 rounded-full transition-all duration-200" style="width: 100%;"></div>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-2 flex justify-between">
+                    <span>[WASD] เดิน</span>
+                    <span>[Space] กระโดด</span>
+                    <span>[ESC] หยุดเกม</span>
+                </div>
+            </div>
+
+            <!-- Weapons & Ammo -->
+            <div class="cyber-panel rounded-xl p-4 w-72 sm:w-96 text-right">
+                <!-- Weapon Selector Tabs -->
+                <div class="flex justify-end gap-2 mb-2">
+                    <div id="wpn-slot-1" class="px-2.5 py-1 rounded-lg text-xs font-bold border border-cyan-400 bg-cyan-500/20 text-cyan-300 transition-all">
+                        [1] ปืนพกพลาสมา
+                    </div>
+                    <div id="wpn-slot-2" class="px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-700 bg-slate-800/50 text-slate-400 transition-all">
+                        [2] ไรเฟิลจู่โจม
+                    </div>
+                    <div id="wpn-slot-3" class="px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-700 bg-slate-800/50 text-slate-400 transition-all">
+                        [3] ลูกซองไซเบอร์
+                    </div>
+                </div>
+
+                <!-- Current Weapon Name & Ammo Count -->
+                <div class="flex justify-between items-end">
+                    <div class="text-left">
+                        <div id="hud-weapon-name" class="text-sm font-bold text-cyan-300">ปืนพกพลาสมา</div>
+                        <div class="text-[11px] text-slate-400">[R] รีโหลด | [1-3 / ลูกกลิ้ง] เปลี่ยนปืน</div>
+                    </div>
+                    <div class="font-cyber">
+                        <span id="hud-ammo-mag" class="text-3xl sm:text-4xl font-bold text-white">12</span>
+                        <span class="text-slate-400 text-lg mx-1">/</span>
+                        <span id="hud-ammo-reserve" class="text-lg text-cyan-400">∞</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 1: หน้าจอเริ่มเกม (Start Screen) -->
+    <div id="screen-start" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+        <div class="cyber-panel rounded-2xl max-w-xl w-full p-6 sm:p-8 text-center relative overflow-hidden">
+            <div class="inline-block px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-cyber tracking-widest mb-3">
+                3D FIRST-PERSON SHOOTER
+            </div>
+            <h1 class="text-4xl sm:text-5xl font-bold font-cyber text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-blue-400 mb-2">
+                CYBER STRIKE 3D
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base mb-6">
+                บุกทะลวงฐานทัพหุ่นยนต์ไซเบอร์ 3 ด่านสุดท้าทาย กำจัดศัตรูทั้งหมดและเอาชีวิตรอดให้ได้!
+            </p>
+
+            <!-- Controls Guide -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-left bg-slate-900/80 p-4 rounded-xl border border-slate-800 mb-6 text-xs sm:text-sm">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">WASD</span>
+                    <span class="text-slate-300">เคลื่อนที่</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">เมาส์</span>
+                    <span class="text-slate-300">เล็งเป้าหมาย</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">คลิกซ้าย</span>
+                    <span class="text-slate-300">ยิงปืน</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">Space</span>
+                    <span class="text-slate-300">กระโดด</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">R</span>
+                    <span class="text-slate-300">รีโหลดกระสุน</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-1 bg-slate-800 rounded border border-slate-600 font-cyber text-cyan-300">1 / 2 / 3</span>
+                    <span class="text-slate-300">เปลี่ยนอาวุธ</span>
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="cyber-btn w-full py-4 rounded-xl text-lg tracking-wide cursor-pointer">
+                เริ่มภารกิจ (คลิกเพื่อเข้าสู่สนามรบ)
+            </button>
+            <p class="text-xs text-slate-400 mt-3">* ระบบจะล็อกเมาส์อัตโนมัติเพื่อควบคุมมุมมอง กด ESC ได้ตลอดเวลาเพื่อหยุดชั่วคราว</p>
+        </div>
+    </div>
+
+    <!-- MODAL 2: หน้าจอหยุดเกมชั่วคราว (Pause Screen) -->
+    <div id="screen-pause" class="fixed inset-0 z-30 hidden flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div class="cyber-panel rounded-2xl max-w-md w-full p-6 sm:p-8 text-center">
+            <h2 class="text-3xl font-bold font-cyber text-cyan-300 mb-2">หยุดเกมชั่วคราว</h2>
+            <p class="text-slate-300 text-sm mb-6">คลิกปุ่มด้านล่างเพื่อกลับเข้าสู่การต่อสู้ต่อ</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-resume" class="cyber-btn w-full py-3.5 rounded-xl text-base cursor-pointer">
+                    เล่นต่อ (Resume)
+                </button>
+                <button id="btn-restart-from-pause" class="w-full py-3 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition cursor-pointer">
+                    เริ่มใหม่ตั้งแต่ด่าน 1
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: หน้าจอผ่านด่าน (Stage Clear Screen) -->
+    <div id="screen-level-clear" class="fixed inset-0 z-30 hidden flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+        <div class="cyber-panel rounded-2xl max-w-md w-full p-6 sm:p-8 text-center border-emerald-400/50">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-emerald-500/20 border border-emerald-400 flex items-center justify-center text-emerald-300 text-3xl">
+                ✓
+            </div>
+            <h2 id="clear-title" class="text-3xl font-bold font-cyber text-emerald-400 mb-2">เคลียร์ด่านสำเร็จ!</h2>
+            <p id="clear-desc" class="text-slate-300 text-sm mb-5">กำจัดศัตรูทั้งหมดในพื้นที่เรียบร้อยแล้ว</p>
+            
+            <div class="bg-slate-900/90 rounded-xl p-4 mb-6 border border-slate-800 flex justify-around">
+                <div>
+                    <div class="text-xs text-slate-400">คะแนนสะสม</div>
+                    <div id="clear-score" class="text-2xl font-bold font-cyber text-amber-300">0</div>
+                </div>
+                <div class="w-px bg-slate-800"></div>
+                <div>
+                    <div class="text-xs text-slate-400">โบนัสฟื้นฟู HP</div>
+                    <div class="text-2xl font-bold font-cyber text-emerald-400">+30 HP</div>
+                </div>
+            </div>
+
+            <button id="btn-next-level" class="cyber-btn w-full py-4 rounded-xl text-lg cursor-pointer">
+                ลุยด่านถัดไป →
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 4: หน้าจอจบเกม / ชนะทั้งหมด (Game Over / Victory Screen) -->
+    <div id="screen-gameover" class="fixed inset-0 z-30 hidden flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="cyber-panel rounded-2xl max-w-md w-full p-6 sm:p-8 text-center">
+            <h2 id="gameover-title" class="text-3xl sm:text-4xl font-bold font-cyber text-rose-500 mb-2">ภารกิจล้มเหลว</h2>
+            <p id="gameover-subtitle" class="text-slate-300 text-sm mb-6">พลังชีวิตของคุณหมดลงในสนามรบ</p>
+            
+            <div class="bg-slate-900/90 rounded-xl p-4 mb-6 border border-slate-800 space-y-2">
+                <div class="flex justify-between text-sm">
+                    <span class="text-slate-400">ด่านที่ไปถึง:</span>
+                    <span id="gameover-level" class="font-bold text-cyan-300">ด่าน 1</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-slate-400">คะแนนรวมทั้งหมด:</span>
+                    <span id="gameover-score" class="font-bold font-cyber text-amber-300 text-lg">0</span>
+                </div>
+            </div>
+
+            <button id="btn-play-again" class="cyber-btn w-full py-4 rounded-xl text-lg cursor-pointer">
+                เล่นใหม่อีกครั้ง
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ระบบเสียงสังเคราะห์ (Web Audio API Sound Synthesizer)
+         * สร้างเสียงปืน ระเบิด เก็บไอเทม และเสียงแจ้งเตือนโดยไม่ต้องพึ่งไฟล์ภายนอก
+         * ============================================================================
+         */
+        class SoundManager {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // เสียงยิงปืนแต่ละประเภท
+            playShoot(weaponType) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+
+                if (weaponType === 'pistol') {
+                    // เสียงปืนพกพลาสมา (แหลม คม สั้น)
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(750, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+                } else if (weaponType === 'rifle') {
+                    // เสียงไรเฟิลจู่โจม (ทุ้มและกระชับ)
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(75, now + 0.11);
+
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.11);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } else if (weaponType === 'shotgun') {
+                    // เสียงปืนลูกซอง (หนักแน่น + White Noise)
+                    this.playNoise(0.28, 800, 0.35);
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(35, now + 0.25);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.25);
+                }
+            }
+
+            // เสียง White Noise สำหรับระเบิดและลูกซอง
+            playNoise(duration, filterFreq, volume) {
+                if (!this.ctx) return;
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(filterFreq, this.ctx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(60, this.ctx.currentTime + duration);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            // เสียงยิงโดนศัตรู (Hitmarker)
+            playHit() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1200, now);
+                osc.frequency.exponentialRampToValueAtTime(1800, now + 0.06);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+            }
+
+            // เสียงศัตรูระเบิด
+            playExplosion() {
+                this.playNoise(0.45, 500, 0.35);
+            }
+
+            // เสียงรีโหลดปืน
+            playReload() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [0, 0.18].forEach((offset, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(idx === 0 ? 500 : 850, now + offset);
+                    gain.gain.setValueAtTime(0.15, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + offset + 0.08);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.08);
+                });
+            }
+
+            // เสียงเก็บไอเทม (เลือด/กระสุน)
+            playPickup() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(780, now + 0.08);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            // เสียงผู้เล่นโดนโจมตี
+            playPlayerDamage() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(55, now + 0.2);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+
+            // เสียงกระสุนหมด (คลิกเปล่า)
+            playEmptyClick() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(900, now);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.03);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.03);
+            }
+        }
+
+        const sound = new SoundManager();
+
+        /**
+         * ============================================================================
+         * 2. ข้อมูลด่านและคลังอาวุธ (Game Configuration: Levels & Weapons)
+         * ============================================================================
+         */
+        const WEAPONS = {
+            pistol: {
+                id: 'pistol',
+                slot: 1,
+                name: 'ปืนพกพลาสมา',
+                damage: 34,
+                fireRate: 0.22, // วินาทีต่อนัด
+                magSize: 12,
+                ammo: 12,
+                reserve: Infinity,
+                reloadTime: 0.9,
+                auto: false,
+                pellets: 1,
+                spread: 0.005,
+                color: 0x00ffcc,
+                recoil: 0.04
+            },
+            rifle: {
+                id: 'rifle',
+                slot: 2,
+                name: 'ไรเฟิลจู่โจม',
+                damage: 24,
+                fireRate: 0.11,
+                magSize: 30,
+                ammo: 30,
+                reserve: 120,
+                reloadTime: 1.3,
+                auto: true,
+                pellets: 1,
+                spread: 0.018,
+                color: 0x38bdf8,
+                recoil: 0.025
+            },
+            shotgun: {
+                id: 'shotgun',
+                slot: 3,
+                name: 'ลูกซองไซเบอร์',
+                damage: 22, // ต่อเม็ด (ยิง 6 เม็ด = สูงสุด 132)
+                fireRate: 0.75,
+                magSize: 6,
+                ammo: 6,
+                reserve: 24,
+                reloadTime: 1.5,
+                auto: false,
+                pellets: 6,
+                spread: 0.075,
+                color: 0xf59e0b,
+                recoil: 0.11
+            }
+        };
+
+        const LEVELS = [
+            {
+                number: 1,
+                name: 'ด่าน 1: ศูนย์ฝึกยุทธวิธีไซเบอร์',
+                arenaSize: 64,
+                floorColor: 0x111827,
+                gridColor: 0x00ffcc,
+                wallColor: 0x1e293b,
+                obstacles: [
+                    { x: 0, z: -12, w: 6, h: 3.5, d: 3 },
+                    { x: -12, z: 0, w: 3, h: 3.5, d: 8 },
+                    { x: 12, z: 0, w: 3, h: 3.5, d: 8 },
+                    { x: -10, z: -16, w: 4, h: 4, d: 4 },
+                    { x: 10, z: -16, w: 4, h: 4, d: 4 },
+                    { x: 0, z: 14, w: 8, h: 3, d: 3 }
+                ],
+                enemies: [
+                    { type: 'melee', x: -14, z: -20 },
+                    { type: 'melee', x: 14, z: -20 },
+                    { type: 'melee', x: 0, z: -24 },
+                    { type: 'shooter', x: -16, z: -10 },
+                    { type: 'shooter', x: 16, z: -10 }
+                ],
+                pickups: [
+                    { type: 'health', x: -18, z: 15 },
+                    { type: 'ammo', x: 18, z: 15 }
+                ]
+            },
+            {
+                number: 2,
+                name: 'ด่าน 2: โกดังพลังงานนิวเคลียร์',
+                arenaSize: 76,
+                floorColor: 0x0f172a,
+                gridColor: 0x38bdf8,
+                wallColor: 0x1e1b4b,
+                obstacles: [
+                    { x: -8, z: -8, w: 4, h: 4.5, d: 4 },
+                    { x: 8, z: -8, w: 4, h: 4.5, d: 4 },
+                    { x: -8, z: 8, w: 4, h: 4.5, d: 4 },
+                    { x: 8, z: 8, w: 4, h: 4.5, d: 4 },
+                    { x: 0, z: -20, w: 10, h: 3.5, d: 3 },
+                    { x: -20, z: 0, w: 3, h: 4, d: 10 },
+                    { x: 20, z: 0, w: 3, h: 4, d: 10 },
+                    { x: 0, z: 20, w: 10, h: 3.5, d: 3 }
+                ],
+                enemies: [
+                    { type: 'melee', x: -24, z: -24 },
+                    { type: 'melee', x: 24, z: -24 },
+                    { type: 'melee', x: -24, z: 18 },
+                    { type: 'melee', x: 24, z: 18 },
+                    { type: 'shooter', x: 0, z: -26 },
+                    { type: 'shooter', x: -25, z: -5 },
+                    { type: 'shooter', x: 25, z: -5 },
+                    { type: 'heavy', x: 0, z: -14 }
+                ],
+                pickups: [
+                    { type: 'health', x: -26, z: 0 },
+                    { type: 'health', x: 26, z: 0 },
+                    { type: 'ammo', x: 0, z: 0 },
+                    { type: 'ammo', x: 0, z: -28 }
+                ]
+            },
+            {
+                number: 3,
+                name: 'ด่าน 3: แกนกลางเมนเฟรม (บอสโซน)',
+                arenaSize: 84,
+                floorColor: 0x140d1d,
+                gridColor: 0xf43f5e,
+                wallColor: 0x271738,
+                obstacles: [
+                    { x: 0, z: 0, w: 5, h: 5, d: 5 },
+                    { x: -14, z: -14, w: 5, h: 4, d: 5 },
+                    { x: 14, z: -14, w: 5, h: 4, d: 5 },
+                    { x: -14, z: 14, w: 5, h: 4, d: 5 },
+                    { x: 14, z: 14, w: 5, h: 4, d: 5 },
+                    { x: 0, z: -25, w: 12, h: 4, d: 3 },
+                    { x: -25, z: 0, w: 3, h: 4, d: 12 },
+                    { x: 25, z: 0, w: 3, h: 4, d: 12 }
+                ],
+                enemies: [
+                    { type: 'melee', x: -28, z: -28 },
+                    { type: 'melee', x: 28, z: -28 },
+                    { type: 'melee', x: -28, z: 28 },
+                    { type: 'melee', x: 28, z: 28 },
+                    { type: 'shooter', x: -18, z: -28 },
+                    { type: 'shooter', x: 18, z: -28 },
+                    { type: 'shooter', x: -28, z: 0 },
+                    { type: 'shooter', x: 28, z: 0 },
+                    { type: 'heavy', x: -10, z: -22 },
+                    { type: 'heavy', x: 10, z: -22 },
+                    { type: 'boss', x: 0, z: -32 }
+                ],
+                pickups: [
+                    { type: 'health', x: -20, z: 20 },
+                    { type: 'health', x: 20, z: 20 },
+                    { type: 'health', x: 0, z: -16 },
+                    { type: 'ammo', x: -20, z: -20 },
+                    { type: 'ammo', x: 20, z: -20 },
+                    { type: 'ammo', x: 0, z: 24 }
+                ]
+            }
+        ];
+
+        /**
+         * ============================================================================
+         * 3. ตัวแปรหลักของเกมและ Three.js (Core Engine & State)
+         * ============================================================================
+         */
+        let scene, camera, renderer;
+        let gameState = 'START'; // START, PLAYING, PAUSED, LEVEL_CLEAR, GAMEOVER
+        let currentLevelIndex = 0;
+        let score = 0;
+
+        // สถานะผู้เล่น (Player State)
+        const player = {
+            hp: 100,
+            maxHp: 100,
+            height: 1.75,
+            radius: 0.65,
+            speed: 11.5,
+            jumpForce: 9.5,
+            velocity: new THREE.Vector3(),
+            canJump: false,
+            yaw: 0,
+            pitch: 0,
+            currentWeapon: 'pistol',
+            isReloading: false,
+            reloadTimer: 0,
+            fireCooldown: 0,
+            isMouseDown: false
+        };
+
+        // คีย์บอร์ดที่กดค้างไว้
+        const keys = {};
+
+        // วัตถุในฉากปัจจุบัน
+        let levelGroup = new THREE.Group();
+        let colliders = []; // กล่องชนสิ่งกีดขวาง { minX, maxX, minZ, maxZ, maxY }
+        let enemies = [];
+        let enemyProjectiles = [];
+        let tracers = [];
+        let particles = [];
+        let pickups = [];
+
+        // โมเดลปืนในมือ (First-Person Viewmodel)
+        let weaponGroup = new THREE.Group();
+        let weaponMeshes = {};
+        let muzzleLight;
+        let weaponRecoilOffset = 0;
+        let weaponBobTimer = 0;
+
+        // DOM Elements
+        const hudEl = document.getElementById('hud');
+        const screenStart = document.getElementById('screen-start');
+        const screenPause = document.getElementById('screen-pause');
+        const screenLevelClear = document.getElementById('screen-level-clear');
+        const screenGameover = document.getElementById('screen-gameover');
+
+        /**
+         * ============================================================================
+         * 4. การเริ่มต้นฉาก 3D และโมเดลปืน (Initialization)
+         * ============================================================================
+         */
+        function initThree() {
+            const canvas = document.getElementById('game-canvas');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060a14);
+            scene.fog = new THREE.FogExp2(0x060a14, 0.015);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.rotation.order = 'YXZ';
+            scene.add(camera);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            // แสงสว่างหลัก
+            const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.75);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+            dirLight.position.set(25, 45, 20);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 110;
+            const d = 45;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            scene.add(levelGroup);
+
+            // สร้างโมเดลปืน 3 มิติในมือผู้เล่น
+            buildViewmodelWeapons();
+            camera.add(weaponGroup);
+
+            // ปรับขนาดจออัตโนมัติ
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function buildViewmodelWeapons() {
+            weaponGroup.position.set(0.32, -0.28, -0.5);
+
+            // 1. ปืนพกพลาสมา (Pistol)
+            const pistolObj = new THREE.Group();
+            const pBody = new THREE.Mesh(
+                new THREE.BoxGeometry(0.08, 0.11, 0.32),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.2 })
+            );
+            const pGlow = new THREE.Mesh(
+                new THREE.BoxGeometry(0.086, 0.025, 0.26),
+                new THREE.MeshBasicMaterial({ color: 0x00ffcc })
+            );
+            pGlow.position.y = 0.03;
+            pistolObj.add(pBody, pGlow);
+            weaponMeshes.pistol = pistolObj;
+            weaponGroup.add(pistolObj);
+
+            // 2. ไรเฟิลจู่โจม (Assault Rifle)
+            const rifleObj = new THREE.Group();
+            const rBody = new THREE.Mesh(
+                new THREE.BoxGeometry(0.09, 0.13, 0.58),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
+            );
+            const rBarrel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.018, 0.018, 0.25, 8),
+                new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9 })
+            );
+            rBarrel.rotation.x = Math.PI / 2;
+            rBarrel.position.z = -0.35;
+            const rGlow = new THREE.Mesh(
+                new THREE.BoxGeometry(0.095, 0.02, 0.45),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            rGlow.position.y = 0.04;
+            rifleObj.add(rBody, rBarrel, rGlow);
+            rifleObj.visible = false;
+            weaponMeshes.rifle = rifleObj;
+            weaponGroup.add(rifleObj);
+
+            // 3. ลูกซองไซเบอร์ (Cyber Shotgun)
+            const shotgunObj = new THREE.Group();
+            const sBody = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 0.14, 0.52),
+                new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.6, roughness: 0.4 })
+            );
+            const sPump = new THREE.Mesh(
+                new THREE.BoxGeometry(0.12, 0.08, 0.22),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 })
+            );
+            sPump.position.set(0, -0.04, -0.15);
+            shotgunObj.add(sBody, sPump);
+            shotgunObj.visible = false;
+            weaponMeshes.shotgun = shotgunObj;
+            weaponGroup.add(shotgunObj);
+
+            // แสงแฟลชปลายกระบอกปืน
+            muzzleLight = new THREE.PointLight(0x00ffcc, 0, 8);
+            muzzleLight.position.set(0, 0.05, -0.55);
+            weaponGroup.add(muzzleLight);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * ============================================================================
+         * 5. การสร้างด่าน สิ่งกีดขวาง ศัตรู และไอเทม (Level Builder)
+         * ============================================================================
+         */
+        function loadLevel(index) {
+            // ล้างข้อมูลเก่า
+            while (levelGroup.children.length > 0) {
+                levelGroup.remove(levelGroup.children[0]);
+            }
+            colliders = [];
+            enemies = [];
+            enemyProjectiles = [];
+            tracers = [];
+            particles = [];
+            pickups = [];
+
+            const lvl = LEVELS[index];
+            const halfSize = lvl.arenaSize / 2;
+
+            // รีเซ็ตตำแหน่งผู้เล่น (ฝั่งทิศใต้ของแผนที่ มองไปทางทิศเหนือ -Z)
+            camera.position.set(0, player.height, halfSize - 6);
+            player.velocity.set(0, 0, 0);
+            player.yaw = 0;
+            player.pitch = 0;
+            player.isReloading = false;
+            document.getElementById('reload-indicator').classList.add('hidden');
+
+            // 1. พื้นสนามรบ + เส้นกริดไซเบอร์
+            const floorGeo = new THREE.PlaneGeometry(lvl.arenaSize, lvl.arenaSize);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: lvl.floorColor,
+                roughness: 0.8,
+                metalness: 0.2
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            levelGroup.add(floor);
+
+            const gridHelper = new THREE.GridHelper(lvl.arenaSize, lvl.arenaSize / 2, lvl.gridColor, 0x1e293b);
+            gridHelper.position.y = 0.02;
+            levelGroup.add(gridHelper);
+
+            // 2. กำแพงล้อมรอบ 4 ด้าน
+            const wallHeight = 7;
+            const wallThickness = 2;
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: lvl.wallColor,
+                roughness: 0.5,
+                metalness: 0.4
+            });
+            const neonTrimMat = new THREE.MeshBasicMaterial({ color: lvl.gridColor });
+
+            const wallsData = [
+                { x: 0, z: -halfSize - 1, w: lvl.arenaSize + 4, d: wallThickness }, // เหนือ
+                { x: 0, z: halfSize + 1, w: lvl.arenaSize + 4, d: wallThickness },  // ใต้
+                { x: -halfSize - 1, z: 0, w: wallThickness, d: lvl.arenaSize },     // ตะวันตก
+                { x: halfSize + 1, z: 0, w: wallThickness, d: lvl.arenaSize }       // ตะวันออก
+            ];
+
+            wallsData.forEach(w => {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w.w, wallHeight, w.d), wallMat);
+                mesh.position.set(w.x, wallHeight / 2, w.z);
+                mesh.receiveShadow = true;
+                levelGroup.add(mesh);
+
+                // เส้นไฟนีออนบนกำแพง
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.1, 0.25, w.d + 0.1), neonTrimMat);
+                trim.position.set(w.x, 2.5, w.z);
+                levelGroup.add(trim);
+
+                addCollider(w.x, w.z, w.w, w.d, wallHeight);
+            });
+
+            // 3. สิ่งกีดขวางและที่กำบังภายในด่าน
+            const obsMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                roughness: 0.4,
+                metalness: 0.5
+            });
+            lvl.obstacles.forEach(obs => {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(obs.w, obs.h, obs.d), obsMat);
+                mesh.position.set(obs.x, obs.h / 2, obs.z);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                levelGroup.add(mesh);
+
+                // ขอบเรืองแสงด้านบนสิ่งกีดขวาง
+                const cap = new THREE.Mesh(new THREE.BoxGeometry(obs.w + 0.06, 0.15, obs.d + 0.06), neonTrimMat);
+                cap.position.set(obs.x, obs.h, obs.z);
+                levelGroup.add(cap);
+
+                addCollider(obs.x, obs.z, obs.w, obs.d, obs.h);
+            });
+
+            // 4. สร้างศัตรู AI
+            lvl.enemies.forEach(eData => {
+                spawnEnemy(eData.type, eData.x, eData.z);
+            });
+
+            // 5. สร้างไอเทมฟื้นฟูเลือดและกระสุน
+            lvl.pickups.forEach(pData => {
+                spawnPickup(pData.type, pData.x, pData.z);
+            });
+
+            updateHUD();
+        }
+
+        function addCollider(x, z, w, d, h) {
+            colliders.push({
+                minX: x - w / 2,
+                maxX: x + w / 2,
+                minZ: z - d / 2,
+                maxZ: z + d / 2,
+                maxY: h
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 6. ระบบศัตรู AI (Enemy Creation & Behavior)
+         * ============================================================================
+         */
+        function spawnEnemy(type, x, z) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            let config = {
+                type: type,
+                hp: 80,
+                maxHp: 80,
+                speed: 5.2,
+                radius: 0.75,
+                height: 2.1,
+                damage: 12,
+                attackRange: 2.2,
+                attackCooldown: 1.1,
+                timer: Math.random() * 1.5,
+                scoreValue: 100,
+                color: 0xf43f5e
+            };
+
+            if (type === 'shooter') {
+                config.hp = 90;
+                config.maxHp = 90;
+                config.speed = 3.6;
+                config.damage = 14;
+                config.attackRange = 22;
+                config.attackCooldown = 1.9;
+                config.scoreValue = 150;
+                config.color = 0xa855f7;
+            } else if (type === 'heavy') {
+                config.hp = 200;
+                config.maxHp = 200;
+                config.speed = 3.0;
+                config.radius = 1.0;
+                config.height = 2.6;
+                config.damage = 22;
+                config.attackRange = 18;
+                config.attackCooldown = 2.2;
+                config.scoreValue = 300;
+                config.color = 0xf97316;
+            } else if (type === 'boss') {
+                config.hp = 550;
+                config.maxHp = 550;
+                config.speed = 3.8;
+                config.radius = 1.4;
+                config.height = 3.4;
+                config.damage = 25;
+                config.attackRange = 28;
+                config.attackCooldown = 1.3;
+                config.scoreValue = 1000;
+                config.color = 0xff0044;
+            }
+
+            // สร้างโมเดลหุ่นยนต์ศัตรู
+            const scale = config.height / 2.1;
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.3,
+                metalness: 0.7
+            });
+            const glowMat = new THREE.MeshBasicMaterial({ color: config.color });
+
+            // ลำตัว
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9 * scale, 1.1 * scale, 0.65 * scale), bodyMat);
+            torso.position.y = 1.1 * scale;
+            torso.castShadow = true;
+            group.add(torso);
+
+            // แกนพลังงานกลางอก
+            const core = new THREE.Mesh(new THREE.BoxGeometry(0.45 * scale, 0.45 * scale, 0.7 * scale), glowMat);
+            core.position.y = 1.15 * scale;
+            group.add(core);
+
+            // หัว + ดวงตาเลเซอร์
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.55 * scale, 0.5 * scale, 0.55 * scale), bodyMat);
+            head.position.y = 1.92 * scale;
+            head.castShadow = true;
+            group.add(head);
+
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.58 * scale, 0.16 * scale, 0.58 * scale), glowMat);
+            visor.position.y = 1.94 * scale;
+            group.add(visor);
+
+            // แถบเลือดลอยเหนือหัวศัตรู
+            const hpBg = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.2 * scale, 0.16),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+            );
+            hpBg.position.y = config.height + 0.35;
+            group.add(hpBg);
+
+            const hpFill = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.14 * scale, 0.11),
+                new THREE.MeshBasicMaterial({ color: config.color, side: THREE.DoubleSide })
+            );
+            hpFill.position.set(0, config.height + 0.35, 0.01);
+            group.add(hpFill);
+
+            levelGroup.add(group);
+
+            enemies.push({
+                ...config,
+                mesh: group,
+                hpFill: hpFill,
+                hpBg: hpBg,
+                hitFlashTimer: 0,
+                torsoMat: bodyMat
+            });
+        }
+
+        function spawnPickup(type, x, z) {
+            const group = new THREE.Group();
+            group.position.set(x, 0.9, z);
+
+            const isHealth = type === 'health';
+            const color = isHealth ? 0x10b981 : 0xf59e0b;
+
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(0.7, 0.7, 0.7),
+                new THREE.MeshStandardMaterial({
+                    color: color,
+                    emissive: color,
+                    emissiveIntensity: 0.4,
+                    roughness: 0.2
+                })
+            );
+            group.add(box);
+
+            // วงแหวนพื้น
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.5, 0.75, 24),
+                new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = -0.85;
+            group.add(ring);
+
+            levelGroup.add(group);
+            pickups.push({ type, mesh: group, collected: false });
+        }
+
+        /**
+         * ============================================================================
+         * 7. ระบบยิงปืน รีโหลด และเปลี่ยนอาวุธ (Combat & Weapons)
+         * ============================================================================
+         */
+        function switchWeapon(weaponKey) {
+            if (player.currentWeapon === weaponKey || player.isReloading) return;
+            player.currentWeapon = weaponKey;
+
+            // สลับการแสดงผลโมเดล 3D
+            Object.keys(weaponMeshes).forEach(k => {
+                weaponMeshes[k].visible = (k === weaponKey);
+            });
+
+            // อัปเดต UI แถบอาวุธ
+            ['pistol', 'rifle', 'shotgun'].forEach((k, idx) => {
+                const slotEl = document.getElementById(`wpn-slot-${idx + 1}`);
+                if (k === weaponKey) {
+                    slotEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold border border-cyan-400 bg-cyan-500/25 text-cyan-300 transition-all';
+                } else {
+                    slotEl.className = 'px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-700 bg-slate-800/50 text-slate-400 transition-all';
+                }
+            });
+
+            sound.playReload();
+            updateHUD();
+        }
+
+        function reloadWeapon() {
+            const wpn = WEAPONS[player.currentWeapon];
+            if (player.isReloading) return;
+            if (wpn.ammo >= wpn.magSize) return;
+            if (wpn.reserve <= 0) return;
+
+            player.isReloading = true;
+            player.reloadTimer = wpn.reloadTime;
+            document.getElementById('reload-indicator').classList.remove('hidden');
+            sound.playReload();
+        }
+
+        function finishReload() {
+            const wpn = WEAPONS[player.currentWeapon];
+            const needed = wpn.magSize - wpn.ammo;
+            if (wpn.reserve === Infinity) {
+                wpn.ammo = wpn.magSize;
+            } else {
+                const take = Math.min(needed, wpn.reserve);
+                wpn.ammo += take;
+                wpn.reserve -= take;
+            }
+            player.isReloading = false;
+            document.getElementById('reload-indicator').classList.add('hidden');
+            updateHUD();
+        }
+
+        function shootWeapon() {
+            if (gameState !== 'PLAYING' || player.isReloading || player.fireCooldown > 0) return;
+
+            const wpn = WEAPONS[player.currentWeapon];
+            if (wpn.ammo <= 0) {
+                sound.playEmptyClick();
+                if (wpn.reserve > 0) reloadWeapon();
+                return;
+            }
+
+            // หักกระสุนและตั้งคูลดาวน์
+            wpn.ammo--;
+            player.fireCooldown = wpn.fireRate;
+            weaponRecoilOffset = wpn.recoil;
+            muzzleLight.color.setHex(wpn.color);
+            muzzleLight.intensity = 4;
+
+            // ขยาย Crosshair ชั่วคราว
+            const crosshair = document.getElementById('crosshair');
+            crosshair.style.transform = 'translate(-50%, -50%) scale(1.45)';
+            setTimeout(() => {
+                crosshair.style.transform = 'translate(-50%, -50%) scale(1)';
+            }, 80);
+
+            sound.playShoot(wpn.id);
+            updateHUD();
+
+            // คำนวณ Raycast สำหรับกระสุนแต่ละเม็ด (ลูกซองยิงหลายเม็ด)
+            const raycaster = new THREE.Raycaster();
+            let hitAnyEnemy = false;
+
+            // จุดเริ่มต้นลำแสงกระสุนจากปลายกระบอกปืน
+            const muzzleWorldPos = new THREE.Vector3(0.28, -0.22, -0.8);
+            muzzleWorldPos.applyMatrix4(camera.matrixWorld);
+
+            for (let i = 0; i < wpn.pellets; i++) {
+                const spreadX = (Math.random() - 0.5) * wpn.spread;
+                const spreadY = (Math.random() - 0.5) * wpn.spread;
+
+                raycaster.setFromCamera(new THREE.Vector2(spreadX, spreadY), camera);
+
+                // เช็กการชนกับสิ่งกีดขวางในด่าน
+                const obstacleIntersects = raycaster.intersectObjects(levelGroup.children, true);
+                let closestDist = 120;
+                let hitPoint = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(120));
+                let hitEnemyObj = null;
+
+                // กรองเฉพาะ Mesh ที่ไม่ใช่ลูกกระสุนหรือไอเทม
+                for (let hit of obstacleIntersects) {
+                    // ตรวจสอบว่าเป็นศัตรูหรือไม่
+                    let foundEnemy = null;
+                    for (let en of enemies) {
+                        if (en.mesh === hit.object || en.mesh.children.includes(hit.object)) {
+                            foundEnemy = en;
+                            break;
+                        }
+                    }
+
+                    // ข้ามไอเทมเก็บ
+                    let isPickup = pickups.some(p => p.mesh === hit.object || p.mesh.children.includes(hit.object));
+                    if (isPickup) continue;
+
+                    if (hit.distance < closestDist) {
+                        closestDist = hit.distance;
+                        hitPoint = hit.point;
+                        hitEnemyObj = foundEnemy;
+                        break; // เจอวัตถุแรกที่ขวางทางกระสุนแล้ว
+                    }
+                }
+
+                // สร้างเส้นแสงกระสุน (Bullet Tracer)
+                createTracer(muzzleWorldPos, hitPoint, wpn.color);
+
+                if (hitEnemyObj) {
+                    hitAnyEnemy = true;
+                    damageEnemy(hitEnemyObj, wpn.damage, hitPoint);
+                } else if (closestDist < 119) {
+                    // สะเก็ดไฟกระทบกำแพง
+                    createParticles(hitPoint, wpn.color, 4, 4);
+                }
+            }
+
+            if (hitAnyEnemy) {
+                sound.playHit();
+                showHitmarker();
+            }
+
+            // รีโหลดอัตโนมัติถ้ากระสุนหมดแม็ก
+            if (wpn.ammo === 0 && wpn.reserve > 0) {
+                setTimeout(() => {
+                    if (gameState === 'PLAYING' && WEAPONS[player.currentWeapon].ammo === 0) {
+                        reloadWeapon();
+                    }
+                }, 250);
+            }
+        }
+
+        function damageEnemy(enemy, amount, hitPoint) {
+            enemy.hp -= amount;
+            enemy.hitFlashTimer = 0.1;
+            enemy.torsoMat.emissive.setHex(0xffffff);
+            enemy.torsoMat.emissiveIntensity = 0.6;
+
+            createParticles(hitPoint, enemy.color, 6, 6);
+
+            // อัปเดตแถบเลือดบนหัวศัตรู
+            const ratio = Math.max(0, enemy.hp / enemy.maxHp);
+            enemy.hpFill.scale.x = Math.max(0.001, ratio);
+
+            if (enemy.hp <= 0) {
+                killEnemy(enemy);
+            }
+        }
+
+        function killEnemy(enemy) {
+            const idx = enemies.indexOf(enemy);
+            if (idx === -1) return;
+
+            // เอฟเฟกต์ระเบิด
+            const boomPos = enemy.mesh.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+            createParticles(boomPos, enemy.color, 22, 10);
+            createParticles(boomPos, 0xffffff, 10, 8);
+            sound.playExplosion();
+
+            // ดรอปไอเทมแบบสุ่ม (โอกาส 35%)
+            if (Math.random() < 0.35) {
+                const dropType = player.hp < 65 ? 'health' : (Math.random() < 0.5 ? 'health' : 'ammo');
+                spawnPickup(dropType, enemy.mesh.position.x, enemy.mesh.position.z);
+            }
+
+            levelGroup.remove(enemy.mesh);
+            enemies.splice(idx, 1);
+
+            score += enemy.scoreValue;
+            updateHUD();
+
+            // ตรวจสอบว่ากำจัดศัตรูครบทั้งด่านหรือยัง
+            if (enemies.length === 0) {
+                setTimeout(() => {
+                    if (gameState === 'PLAYING') {
+                        handleStageClear();
+                    }
+                }, 600);
+            }
+        }
+
+        function showHitmarker() {
+            const hm = document.getElementById('hitmarker');
+            hm.style.opacity = '1';
+            clearTimeout(hm.hideTimeout);
+            hm.hideTimeout = setTimeout(() => {
+                hm.style.opacity = '0';
+            }, 130);
+        }
+
+        /**
+         * ============================================================================
+         * 8. ระบบอนุภาคและเส้นแสงกระสุน (Particles & Visual Effects)
+         * ============================================================================
+         */
+        function createTracer(start, end, color) {
+            const points = [start.clone(), end.clone()];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({
+                color: color,
+                transparent: true,
+                opacity: 0.85
+            });
+            const line = new THREE.Line(geometry, material);
+            levelGroup.add(line);
+            tracers.push({ mesh: line, life: 0.08 });
+        }
+
+        function createParticles(pos, color, count, speed) {
+            const geo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+            const mat = new THREE.MeshBasicMaterial({ color: color });
+
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.copy(pos);
+                const vel = new THREE.Vector3(
+                    (Math.random() - 0.5) * speed,
+                    Math.random() * speed * 0.8 + 1,
+                    (Math.random() - 0.5) * speed
+                );
+                levelGroup.add(mesh);
+                particles.push({ mesh, vel, life: 0.45 + Math.random() * 0.25 });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 9. การเคลื่อนที่ ฟิสิกส์ และการชน (Player Movement & Collision)
+         * ============================================================================
+         */
+        function checkHorizontalCollision(x, z, radius) {
+            for (let c of colliders) {
+                if (x + radius > c.minX && x - radius < c.maxX &&
+                    z + radius > c.minZ && z - radius < c.maxZ) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePlayer(dt) {
+            // คำนวณทิศทางการเดินตามมุมกล้อง (Yaw)
+            const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+            const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+
+            const moveDir = new THREE.Vector3();
+            if (keys['KeyW'] || keys['ArrowUp']) moveDir.add(forward);
+            if (keys['KeyS'] || keys['ArrowDown']) moveDir.sub(forward);
+            if (keys['KeyD'] || keys['ArrowRight']) moveDir.add(right);
+            if (keys['KeyA'] || keys['ArrowLeft']) moveDir.sub(right);
+
+            if (moveDir.lengthSq() > 0) {
+                moveDir.normalize();
+            }
+
+            // ความเร็วแนวราบ
+            const targetVx = moveDir.x * player.speed;
+            const targetVz = moveDir.z * player.speed;
+            player.velocity.x += (targetVx - player.velocity.x) * Math.min(1, dt * 15);
+            player.velocity.z += (targetVz - player.velocity.z) * Math.min(1, dt * 15);
+
+            // แรงโน้มถ่วงและการกระโดด
+            player.velocity.y -= 24 * dt;
+
+            // เคลื่อนที่แกน X พร้อมตรวจจับการชนกำแพง (Slide ตามกำแพงได้ลื่นไหล)
+            const nextX = camera.position.x + player.velocity.x * dt;
+            if (!checkHorizontalCollision(nextX, camera.position.z, player.radius)) {
+                camera.position.x = nextX;
+            }
+
+            // เคลื่อนที่แกน Z พร้อมตรวจจับการชนกำแพง
+            const nextZ = camera.position.z + player.velocity.z * dt;
+            if (!checkHorizontalCollision(camera.position.x, nextZ, player.radius)) {
+                camera.position.z = nextZ;
+            }
+
+            // เคลื่อนที่แกน Y (พื้น)
+            camera.position.y += player.velocity.y * dt;
+            if (camera.position.y <= player.height) {
+                camera.position.y = player.height;
+                player.velocity.y = 0;
+                player.canJump = true;
+            }
+
+            // อัปเดตการหมุนกล้อง
+            camera.rotation.y = player.yaw;
+            camera.rotation.x = player.pitch;
+
+            // แอนิเมชันปืนแกว่งเวลาเดิน + แรงถีบปืน (Recoil)
+            const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
+            if (horizontalSpeed > 0.5 && player.canJump) {
+                weaponBobTimer += dt * 11;
+            } else {
+                weaponBobTimer = 0;
+            }
+            weaponRecoilOffset = Math.max(0, weaponRecoilOffset - dt * 0.45);
+            muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 40);
+
+            const bobX = Math.cos(weaponBobTimer * 0.5) * 0.012;
+            const bobY = Math.abs(Math.sin(weaponBobTimer)) * 0.012;
+            const reloadTilt = player.isReloading ? -0.45 : 0;
+
+            weaponGroup.position.set(
+                0.32 + bobX,
+                -0.28 - bobY + reloadTilt * 0.2,
+                -0.5 + weaponRecoilOffset
+            );
+            weaponGroup.rotation.x = reloadTilt + weaponRecoilOffset * 1.5;
+
+            // คูลดาวน์การยิงและยิงอัตโนมัติ (ไรเฟิล)
+            if (player.fireCooldown > 0) {
+                player.fireCooldown -= dt;
+            }
+            if (player.isMouseDown && WEAPONS[player.currentWeapon].auto) {
+                shootWeapon();
+            }
+
+            // อัปเดตเวลารีโหลด
+            if (player.isReloading) {
+                player.reloadTimer -= dt;
+                if (player.reloadTimer <= 0) {
+                    finishReload();
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 10. การอัปเดต AI ศัตรู กระสุนศัตรู และไอเทม (World Update Loop)
+         * ============================================================================
+         */
+        function updateEnemies(dt) {
+            const playerPos = camera.position;
+
+            for (let en of enemies) {
+                // คืนค่าสีปกติหลังโดนยิง
+                if (en.hitFlashTimer > 0) {
+                    en.hitFlashTimer -= dt;
+                    if (en.hitFlashTimer <= 0) {
+                        en.torsoMat.emissiveIntensity = 0;
+                    }
+                }
+
+                // หันหน้าเข้าหาผู้เล่น
+                const dx = playerPos.x - en.mesh.position.x;
+                const dz = playerPos.z - en.mesh.position.z;
+                const dist = Math.hypot(dx, dz);
+                const angle = Math.atan2(dx, dz);
+                en.mesh.rotation.y = angle;
+
+                // เดินเข้าหาผู้เล่นถ้าอยู่นอกระยะโจมตี
+                if (dist > en.attackRange * 0.85) {
+                    const vx = (dx / dist) * en.speed;
+                    const vz = (dz / dist) * en.speed;
+
+                    const nextX = en.mesh.position.x + vx * dt;
+                    if (!checkHorizontalCollision(nextX, en.mesh.position.z, en.radius)) {
+                        en.mesh.position.x = nextX;
+                    }
+                    const nextZ = en.mesh.position.z + vz * dt;
+                    if (!checkHorizontalCollision(en.mesh.position.x, nextZ, en.radius)) {
+                        en.mesh.position.z = nextZ;
+                    }
+                }
+
+                // โจมตีผู้เล่นเมื่ออยู่ในระยะ
+                en.timer -= dt;
+                if (dist <= en.attackRange && en.timer <= 0) {
+                    en.timer = en.attackCooldown;
+                    if (en.type === 'melee') {
+                        // โจมตีระยะประชิด
+                        damagePlayer(en.damage);
+                    } else {
+                        // ยิงลูกพลังงานพลาสมาใส่ผู้เล่น
+                        spawnEnemyProjectile(en);
+                    }
+                }
+            }
+        }
+
+        function spawnEnemyProjectile(enemy) {
+            const startPos = enemy.mesh.position.clone().add(new THREE.Vector3(0, enemy.height * 0.65, 0));
+            const targetPos = camera.position.clone().add(new THREE.Vector3(0, -0.35, 0));
+            const dir = targetPos.sub(startPos).normalize();
+
+            const orb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 8, 8),
+                new THREE.MeshBasicMaterial({ color: enemy.color })
+            );
+            orb.position.copy(startPos);
+            levelGroup.add(orb);
+
+            enemyProjectiles.push({
+                mesh: orb,
+                vel: dir.multiplyScalar(22),
+                damage: enemy.damage,
+                life: 3.5
+            });
+        }
+
+        function updateProjectilesAndEffects(dt) {
+            // กระสุนศัตรู
+            for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+                const p = enemyProjectiles[i];
+                p.life -= dt;
+                p.mesh.position.addScaledVector(p.vel, dt);
+
+                // ชนผู้เล่น
+                const distToPlayer = p.mesh.position.distanceTo(camera.position);
+                if (distToPlayer < 0.95) {
+                    damagePlayer(p.damage);
+                    levelGroup.remove(p.mesh);
+                    enemyProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                // ชนสิ่งกีดขวางหรือหมดเวลา
+                if (p.life <= 0 || checkHorizontalCollision(p.mesh.position.x, p.mesh.position.z, 0.2)) {
+                    createParticles(p.mesh.position, 0xff2a5f, 5, 4);
+                    levelGroup.remove(p.mesh);
+                    enemyProjectiles.splice(i, 1);
+                }
+            }
+
+            // เส้นแสงกระสุนผู้เล่น
+            for (let i = tracers.length - 1; i >= 0; i--) {
+                const t = tracers[i];
+                t.life -= dt;
+                t.mesh.material.opacity = Math.max(0, t.life / 0.08);
+                if (t.life <= 0) {
+                    levelGroup.remove(t.mesh);
+                    t.mesh.geometry.dispose();
+                    tracers.splice(i, 1);
+                }
+            }
+
+            // อนุภาคระเบิดและสะเก็ดไฟ
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.life -= dt;
+                pt.vel.y -= 18 * dt;
+                pt.mesh.position.addScaledVector(pt.vel, dt);
+                pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.5));
+                if (pt.life <= 0) {
+                    levelGroup.remove(pt.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            // ไอเทมเก็บในฉาก (หมุนลอยตัว + ตรวจจับการเก็บ)
+            for (let i = pickups.length - 1; i >= 0; i--) {
+                const pk = pickups[i];
+                pk.mesh.children[0].rotation.y += dt * 2.5;
+                pk.mesh.children[0].position.y = Math.sin(performance.now() * 0.004) * 0.15;
+
+                const dist = Math.hypot(
+                    camera.position.x - pk.mesh.position.x,
+                    camera.position.z - pk.mesh.position.z
+                );
+
+                if (dist < 1.5) {
+                    collectPickup(pk);
+                    levelGroup.remove(pk.mesh);
+                    pickups.splice(i, 1);
+                }
+            }
+        }
+
+        function collectPickup(pk) {
+            sound.playPickup();
+            const overlay = document.getElementById('pickup-overlay');
+            overlay.style.opacity = '1';
+            setTimeout(() => overlay.style.opacity = '0', 250);
+
+            if (pk.type === 'health') {
+                const heal = 35;
+                player.hp = Math.min(player.maxHp, player.hp + heal);
+                showPickupToast(`ฟื้นฟูพลังชีวิต +${heal} HP`);
+            } else {
+                WEAPONS.rifle.reserve += 45;
+                WEAPONS.shotgun.reserve += 12;
+                showPickupToast('เก็บกล่องกระสุนสำรองสำเร็จ!');
+            }
+            updateHUD();
+        }
+
+        function showPickupToast(msg) {
+            const toast = document.getElementById('pickup-toast');
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toast.hideTimer);
+            toast.hideTimer = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 1600);
+        }
+
+        function damagePlayer(amount) {
+            if (gameState !== 'PLAYING') return;
+            player.hp = Math.max(0, player.hp - amount);
+            sound.playPlayerDamage();
+
+            const dmgOverlay = document.getElementById('damage-overlay');
+            dmgOverlay.style.opacity = '1';
+            setTimeout(() => dmgOverlay.style.opacity = '0', 220);
+
+            updateHUD();
+
+            if (player.hp <= 0) {
+                handleGameOver(false);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 11. การอัปเดตหน้าจอ HUD และเปลี่ยนสถานะเกม (UI & Flow Control)
+         * ============================================================================
+         */
+        function updateHUD() {
+            const lvl = LEVELS[currentLevelIndex];
+            document.getElementById('hud-level').textContent = `ด่าน ${lvl.number} / ${LEVELS.length}`;
+            document.getElementById('hud-level-name').textContent = lvl.name;
+            document.getElementById('hud-enemies').textContent = enemies.length;
+            document.getElementById('hud-score').textContent = score.toString().padStart(4, '0');
+
+            // HP
+            document.getElementById('hud-hp-text').textContent = Math.ceil(player.hp);
+            const hpPct = (player.hp / player.maxHp) * 100;
+            const hpBar = document.getElementById('hud-hp-bar');
+            hpBar.style.width = `${hpPct}%`;
+            if (hpPct <= 30) {
+                hpBar.className = 'h-full bg-gradient-to-r from-rose-600 to-red-400 rounded-full transition-all duration-200';
+            } else {
+                hpBar.className = 'h-full bg-gradient-to-r from-emerald-500 to-teal-300 rounded-full transition-all duration-200';
+            }
+
+            // อาวุธและกระสุน
+            const wpn = WEAPONS[player.currentWeapon];
+            document.getElementById('hud-weapon-name').textContent = wpn.name;
+            document.getElementById('hud-ammo-mag').textContent = wpn.ammo;
+            document.getElementById('hud-ammo-reserve').textContent = wpn.reserve === Infinity ? '∞' : wpn.reserve;
+        }
+
+        function requestLock() {
+            const canvas = document.getElementById('game-canvas');
+            if (canvas.requestPointerLock) {
+                canvas.requestPointerLock();
+            }
+        }
+
+        function startNewGame() {
+            sound.init();
+            currentLevelIndex = 0;
+            score = 0;
+            player.hp = 100;
+            player.currentWeapon = 'pistol';
+
+            // รีเซ็ตกระสุนอาวุธทั้งหมด
+            WEAPONS.pistol.ammo = 12;
+            WEAPONS.rifle.ammo = 30;
+            WEAPONS.rifle.reserve = 120;
+            WEAPONS.shotgun.ammo = 6;
+            WEAPONS.shotgun.reserve = 24;
+
+            switchWeapon('pistol');
+            loadLevel(0);
+
+            screenStart.classList.add('hidden');
+            screenPause.classList.add('hidden');
+            screenLevelClear.classList.add('hidden');
+            screenGameover.classList.add('hidden');
+            hudEl.classList.remove('hidden');
+
+            gameState = 'PLAYING';
+            requestLock();
+        }
+
+        function handleStageClear() {
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+            hudEl.classList.add('hidden');
+
+            if (currentLevelIndex + 1 >= LEVELS.length) {
+                // ชนะครบทุกด่านแล้ว!
+                handleGameOver(true);
+            } else {
+                gameState = 'LEVEL_CLEAR';
+                document.getElementById('clear-title').textContent = `เคลียร์ด่าน ${currentLevelIndex + 1} สำเร็จ!`;
+                document.getElementById('clear-score').textContent = score;
+                screenLevelClear.classList.remove('hidden');
+            }
+        }
+
+        function proceedNextLevel() {
+            currentLevelIndex++;
+            player.hp = Math.min(player.maxHp, player.hp + 30); // โบนัสฟื้นเลือด 30 HP
+            loadLevel(currentLevelIndex);
+
+            screenLevelClear.classList.add('hidden');
+            hudEl.classList.remove('hidden');
+            gameState = 'PLAYING';
+            requestLock();
+        }
+
+        function handleGameOver(isVictory) {
+            gameState = 'GAMEOVER';
+            if (document.pointerLockElement) {
+                document.exitPointerLock();
+            }
+            hudEl.classList.add('hidden');
+            screenGameover.classList.remove('hidden');
+
+            const titleEl = document.getElementById('gameover-title');
+            const subEl = document.getElementById('gameover-subtitle');
+
+            if (isVictory) {
+                titleEl.textContent = 'ภารกิจสำเร็จสมบูรณ์!';
+                titleEl.className = 'text-3xl sm:text-4xl font-bold font-cyber text-emerald-400 mb-2';
+                subEl.textContent = 'คุณทำลายแกนกลางเมนเฟรมและกวาดล้างศัตรูครบทุกด่านแล้ว!';
+            } else {
+                titleEl.textContent = 'ภารกิจล้มเหลว';
+                titleEl.className = 'text-3xl sm:text-4xl font-bold font-cyber text-rose-500 mb-2';
+                subEl.textContent = 'พลังชีวิตของคุณหมดลงในสนามรบ';
+            }
+
+            document.getElementById('gameover-level').textContent = `ด่าน ${currentLevelIndex + 1} / ${LEVELS.length}`;
+            document.getElementById('gameover-score').textContent = score;
+        }
+
+        /**
+         * ============================================================================
+         * 12. การควบคุมเมาส์และคีย์บอร์ด (Input Event Listeners)
+         * ============================================================================
+         */
+        function setupControls() {
+            // ปุ่มเมนูต่างๆ
+            document.getElementById('btn-start-game').addEventListener('click', startNewGame);
+            document.getElementById('btn-resume').addEventListener('click', () => {
+                screenPause.classList.add('hidden');
+                hudEl.classList.remove('hidden');
+                gameState = 'PLAYING';
+                requestLock();
+            });
+            document.getElementById('btn-restart-from-pause').addEventListener('click', startNewGame);
+            document.getElementById('btn-next-level').addEventListener('click', proceedNextLevel);
+            document.getElementById('btn-play-again').addEventListener('click', startNewGame);
+
+            // ตรวจจับสถานะ Pointer Lock (เมื่อผู้เล่นกด ESC เพื่อปลดล็อกเมาส์)
+            document.addEventListener('pointerlockchange', () => {
+                const isLocked = document.pointerLockElement === document.getElementById('game-canvas');
+                if (!isLocked && gameState === 'PLAYING') {
+                    gameState = 'PAUSED';
+                    player.isMouseDown = false;
+                    hudEl.classList.add('hidden');
+                    screenPause.classList.remove('hidden');
+                }
+            });
+
+            // หันมุมกล้องด้วยเมาส์
+            document.addEventListener('mousemove', (e) => {
+                if (gameState !== 'PLAYING') return;
+                const sensitivity = 0.0022;
+                player.yaw -= e.movementX * sensitivity;
+                player.pitch -= e.movementY * sensitivity;
+                // จำกัดมุมก้ม-เงยไม่ให้ตีลังกา
+                player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch));
+            });
+
+            // คลิกซ้ายเพื่อยิง
+            document.addEventListener('mousedown', (e) => {
+                if (gameState !== 'PLAYING') return;
+                if (e.button === 0) {
+                    player.isMouseDown = true;
+                    shootWeapon();
+                }
+            });
+
+            document.addEventListener('mouseup', (e) => {
+                if (e.button === 0) {
+                    player.isMouseDown = false;
+                }
+            });
+
+            // เปลี่ยนอาวุธด้วยลูกกลิ้งเมาส์
+            document.addEventListener('wheel', (e) => {
+                if (gameState !== 'PLAYING') return;
+                const order = ['pistol', 'rifle', 'shotgun'];
+                let idx = order.indexOf(player.currentWeapon);
+                idx = (idx + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length;
+                switchWeapon(order[idx]);
+            });
+
+            // คีย์บอร์ด
+            document.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (gameState !== 'PLAYING') return;
+
+                if (e.code === 'Space' && player.canJump) {
+                    player.velocity.y = player.jumpForce;
+                    player.canJump = false;
+                } else if (e.code === 'KeyR') {
+                    reloadWeapon();
+                } else if (e.code === 'Digit1') {
+                    switchWeapon('pistol');
+                } else if (e.code === 'Digit2') {
+                    switchWeapon('rifle');
+                } else if (e.code === 'Digit3') {
+                    switchWeapon('shotgun');
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 13. ลูปหลักของเกม (Main Animation Loop)
+         * ============================================================================
+         */
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (gameState === 'PLAYING') {
+                updatePlayer(dt);
+                updateEnemies(dt);
+                updateProjectilesAndEffects(dt);
+            } else if (gameState === 'START') {
+                // หมุนกล้องโชว์ฉากหลังสวยๆ ในหน้าเมนูเริ่มต้น
+                camera.position.set(Math.sin(now * 0.0003) * 20, 12, Math.cos(now * 0.0003) * 20);
+                camera.lookAt(0, 1, 0);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
+        window.onload = function () {
+            initThree();
+            setupControls();
+            loadLevel(0); // โหลดฉากด่าน 1 เป็นพื้นหลังหน้าเมนู
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
